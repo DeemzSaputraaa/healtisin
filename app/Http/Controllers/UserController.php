@@ -194,13 +194,6 @@ class UserController extends Controller
             'profile_photo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
         ]);
 
-        // Debug log untuk melihat data yang akan diupdate
-        \Log::info('Data yang akan diupdate:', [
-            'user_id' => $user->id,
-            'validated_data' => $validated,
-            'subscription_status' => $request->subscription_status
-        ]);
-
         // Jika ada password baru, gunakan bcrypt
         if (!empty($validated['password'])) {
             $validated['password'] = bcrypt($validated['password']);
@@ -223,13 +216,6 @@ class UserController extends Controller
         $user->fill($validated);
         $user->save();
 
-        // Debug log setelah update
-        \Log::info('Data setelah update:', [
-            'user_id' => $user->id,
-            'subscription_status' => $user->fresh()->subscription_status
-        ]);
-
-        // Tambahkan log
         LogHelper::info('user', "User diperbarui: {$user->name}", [
             'user_id' => $user->id,
             'changes' => array_diff_assoc($validated, $user->getOriginal())

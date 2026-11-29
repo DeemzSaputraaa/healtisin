@@ -29,7 +29,6 @@ use App\Http\Controllers\Admin\DatabaseLogController;
 use App\Http\Controllers\Admin\FileLogController;
 use App\Http\Controllers\Admin\AITrainingController;
 use App\Http\Controllers\Admin\PricingConfigController;
-use App\Helpers\LogHelper;
 
 Route::get('/', function () {
     return view('welcome');
@@ -52,10 +51,6 @@ Route::middleware('guest')->group(function () {
     Route::post('reset-password', [ForgotPasswordController::class, 'resetPassword'])
         ->name('password.update');
 });
-Route::get('/password/reset', function () {
-    return view('auth.passwords.email');
-})->name('password.request');
-
 
 Route::post('logout', [LoginController::class, 'logout'])->name('logout')->middleware('auth');
 
@@ -70,8 +65,6 @@ Route::middleware('auth')->group(function () {
         ->name('password.change.update');
 });
 
-Route::post('/verify-password', [PasswordController::class, 'verifyPassword'])->name('password.verify');
-
 /**
  * Socialite auth routes
  */
@@ -82,15 +75,22 @@ Route::prefix('auth')->group(function () {
 
 Route::post('/profile/name', [ProfileController::class, 'updateName'])->name('profile.name.update');
 
-Route::post('/chat/send', [ChatController::class, 'sendMessage'])->name('chat.send');
-
 Route::post('/profile/photo', [ProfileController::class, 'updatePhoto'])->name('profile.photo.update');
 
 Route::post('/language/change', [LanguageController::class, 'change'])->name('language.change');
 
 Route::get('/pricing/pro', [PricingController::class, 'showProPage'])->name('pricing.pro');
 
-Route::get('/pricing/payment', [PaymentController::class, 'showPaymentPage'])->name('pricing.payment');
+/**
+ * Webhook Midtrans — harus dapat diakses tanpa login karena dipanggil
+ * langsung oleh server Midtrans, bukan oleh browser pengguna.
+ */
+Route::post('/payment/notification', [PaymentController::class, 'handleNotification'])
+    ->name('payment.notification');
+
+Route::get('/payment/success', [PaymentController::class, 'paymentSuccess'])->name('payment.success');
+Route::get('/payment/pending', [PaymentController::class, 'paymentPending'])->name('payment.pending');
+Route::get('/payment/error', [PaymentController::class, 'paymentError'])->name('payment.error');
 
 Route::middleware(['auth'])->group(function () {
     Route::post('/payments', [PaymentController::class, 'store'])->name('payment.store');
@@ -103,22 +103,13 @@ Route::middleware(['auth'])->group(function () {
         ->name('pricing.process-payment');
     Route::get('/pricing/payment-confirmation/{id}', [PaymentController::class, 'paymentConfirmation'])
         ->name('pricing.payment-confirmation');
-    Route::post('/payment/notification', [PaymentController::class, 'handleNotification'])->name('payment.notification');
-    Route::post('/pricing/payment/{payment}/upload-proof', [PaymentController::class, 'uploadPaymentProof'])
-        ->name('pricing.upload-proof');
+
     // Route untuk menangani klik link verifikasi email
     Route::get('/email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
         $request->fulfill(); // Verifikasi email
         return redirect('/login')->with('success', 'Email verified successfully!');
-    })->middleware(['auth', 'signed'])->name('verification.verify');
-    // Route untuk aktivasi akun
-    Route::get('/activate-account/{id}/{type}', [UserController::class, 'activateAccount'])
-        ->name('activate.account');
+    })->middleware('signed')->name('verification.verify');
 });
-Route::post('/payment/notification', [PaymentController::class, 'handleNotification']);
-Route::get('/payment/success', [PaymentController::class, 'paymentSuccess'])->name('payment.success');
-Route::get('/payment/pending', [PaymentController::class, 'paymentPending'])->name('payment.pending');
-Route::get('/payment/error', [PaymentController::class, 'paymentError'])->name('payment.error');
 //ADMIN
 Route::prefix('admin')->middleware('auth:admin')->group(function () {
     // Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('admin.dashboard');
@@ -219,13 +210,26 @@ Route::post('/profile/phone/update', [ProfileController::class, 'updatePhone'])-
 
 Route::delete('/profile/delete', [ProfileController::class, 'destroy'])->name('profile.delete');
 
-Route::get('/activate/{token}', [RegisterController::class, 'activate'])->name('activate');
-
-Route::get('/chat/{id}', [ChatController::class, 'show'])->name('chat.show');
-Route::post('/chat/history', [ChatController::class, 'storeHistory'])->name('chat.history.store');
-Route::get('/chat/histories', [ChatController::class, 'getHistories']);
-Route::delete('/chat/delete/{id}', [ChatController::class, 'deleteChat'])->name('chat.delete');
-Route::post('/chat/send', [ChatController::class, 'sendMessage']);
+/*
+|--------------------------------------------------------------------------
+| Chat Routes
+|--------------------------------------------------------------------------
+| Route dengan segmen statis (histories, send, regenerate, dll.) harus
+| dideklarasikan SEBELUM route wildcard (/chat/{id}) agar tidak tertangkap
+| sebagai {id}.
+*/
+Route::middleware(['auth'])->group(function () {
+    Route::get('/chat/histories', [ChatController::class, 'getHistories'])->name('chat.histories');
+    Route::post('/chat/send', [ChatController::class, 'sendMessage'])->name('chat.send');
+    Route::post('/chat/regenerate', [ChatController::class, 'regenerate'])->name('chat.regenerate');
+    Route::post('/chat/edit-message', [ChatController::class, 'editMessage'])->name('chat.edit-message');
+    Route::delete('/chat/delete/{id}', [ChatController::class, 'deleteChat'])->name('chat.delete');
+    Route::delete('/chat/delete-last-message/{chatId}', [ChatController::class, 'deleteLastMessage'])
+        ->name('chat.delete-last-message');
+    Route::get('/chat/{id}', [ChatController::class, 'show'])
+        ->whereNumber('id')
+        ->name('chat.show');
+});
 
 Route::get('/faq', [FaqController::class, 'index'])->name('faq');
 Route::post('/faq/question/{id}/{type?}', [FaqController::class, 'incrementClick'])->name('faq.increment');
@@ -249,43 +253,7 @@ Route::prefix('partials')->group(function () {
 Route::get('/privacy-policy', [PrivacyPolicyController::class, 'index'])->name('privacy.policy');
 Route::get('/terms-of-use', [TermsOfUseController::class, 'index'])->name('terms.of.use');
 
-Route::delete('/chat/delete-last-message/{chatId}', [ChatController::class, 'deleteLastMessage'])->middleware('auth');
-
-Route::post('/chat/regenerate', [ChatController::class, 'regenerate'])->name('chat.regenerate');
-
-// Route untuk edit message
-Route::post('/chat/edit-message', [App\Http\Controllers\ChatController::class, 'editMessage'])->middleware('auth');
-
 Route::delete('/profile/photo', [ProfileController::class, 'deletePhoto'])->name('profile.photo.delete');
-
-// Route untuk menguji fitur log
-Route::get('/test-log', function () {
-    // Log error
-    LogHelper::error('user', 'Gagal login: kredensial tidak valid', ['username' => 'test@example.com']);
-    LogHelper::error('api', 'API Rate limit exceeded', ['endpoint' => '/api/users']);
-
-    // Log warning
-    LogHelper::warning('transaction', 'Pembayaran timeout', ['order_id' => 'ORD-123']);
-    LogHelper::warning('system', 'Penggunaan CPU tinggi', ['usage' => '95%']);
-
-    // Log info
-    LogHelper::info('view', 'Halaman dashboard diakses', ['page' => 'dashboard']);
-    LogHelper::info('user', 'User berhasil mendaftar', ['user_id' => 1]);
-
-    // Log audit
-    LogHelper::auditSuccess('user', 'User berhasil mengubah password', ['user_id' => 1]);
-    LogHelper::auditFailure('transaction', 'Percobaan pembayaran gagal', ['order_id' => 'ORD-123']);
-
-    // Log menggunakan helper segment
-    LogHelper::transaction(LogHelper::ERROR, 'Transaksi gagal', ['amount' => 1000000]);
-    LogHelper::api(LogHelper::WARNING, 'Endpoint deprecated', ['endpoint' => '/api/v1/users']);
-    LogHelper::user(LogHelper::INFO, 'User logout', ['user_id' => 1]);
-    LogHelper::view(LogHelper::INFO, 'Form kontak dibuka', ['referrer' => 'homepage']);
-    LogHelper::system(LogHelper::ERROR, 'Database connection failed', ['host' => 'localhost']);
-
-    return redirect()->route('admin.logs.index')
-        ->with('success', 'Log berhasil dibuat');
-});
 
 // Route API Terjemahan
 Route::prefix('api/translate')->group(function () {

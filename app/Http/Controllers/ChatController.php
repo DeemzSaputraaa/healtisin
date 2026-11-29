@@ -287,12 +287,13 @@ class ChatController extends Controller
         return $basePrompt;
     }
 
+    /**
+     * Ambil detail satu riwayat chat (JSON).
+     */
     public function show($id)
     {
-        \Log::info('show: Mencoba mengambil riwayat obrolan dengan ID', ['chatId' => $id]); // Tambahkan log
         try {
             $chatHistory = ChatHistory::findOrFail($id);
-            \Log::info('show: Riwayat obrolan berhasil ditemukan', ['chatHistoryId' => $chatHistory->id]); // Tambahkan log
 
             if ($chatHistory->user_id !== auth()->id()) {
                 throw new Exception('Tidak memiliki akses ke chat ini');
@@ -307,19 +308,24 @@ class ChatController extends Controller
         }
     }
 
+    /**
+     * Render ulang daftar riwayat chat untuk sidebar (partial HTML).
+     */
     public function getHistories()
     {
-        \Log::info('getHistories: Memulai pengambilan riwayat obrolan');
-        $histories = Auth::user()->chatHistories()
+        $histories = Auth::user()
+            ->chatHistories()
             ->latest('last_interaction')
             ->get();
-        \Log::info('getHistories: Riwayat obrolan berhasil diambil', ['jumlah_riwayat' => $histories->count()]);
 
         return view('partials.chat-histories', [
-            'histories' => $histories
+            'histories' => $histories,
         ])->render();
     }
 
+    /**
+     * Hapus satu riwayat chat milik user.
+     */
     public function deleteChat($id)
     {
         try {
@@ -330,7 +336,6 @@ class ChatController extends Controller
             }
 
             $chatHistory->delete();
-            \Log::info('deleteChat: Chat berhasil dihapus', ['chatId' => $id]);
 
             return response()->json([
                 'status' => 'success',
@@ -552,15 +557,7 @@ class ChatController extends Controller
                 ->firstOrFail();
                 
             $messages = $chatHistory->messages;
-            
-            // Debug log untuk melihat nilai messageIndex dan messages
-            \Log::info('Edit Message Request', [
-                'chatId' => $chatId,
-                'messageIndex' => $messageIndex,
-                'newContent' => $newContent,
-                'messages_count' => count($messages)
-            ]);
-            
+
             // Update pesan
             if (isset($messages[$messageIndex]) && $messages[$messageIndex]['role'] === 'user') {
                 // Simpan konten asli

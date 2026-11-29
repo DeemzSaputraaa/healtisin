@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
-use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\ServiceProvider;
+use SocialiteProviders\Google\GoogleExtendSocialite;
+use SocialiteProviders\Manager\SocialiteWasCalled;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -20,8 +22,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Event::listen(\SocialiteProviders\Manager\SocialiteWasCalled::class, function ($event) {
-            $event->extendSocialite('google', \Laravel\Socialite\Two\GoogleProvider::class);
-        });
+        // Daftarkan provider Google dari paket socialiteproviders/google.
+        // Provider bawaan Laravel (Laravel\Socialite\Two\GoogleProvider) tidak
+        // kompatibel dengan SocialiteProviders\Manager karena tidak memiliki
+        // method additionalConfigKeys().
+        Event::listen(
+            SocialiteWasCalled::class,
+            [GoogleExtendSocialite::class, 'handle']
+        );
     }
 }

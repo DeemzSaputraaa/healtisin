@@ -71,11 +71,6 @@ class PaymentController extends Controller
         return back()->with('success', 'Bukti pembayaran berhasil diunggah');
     }
 
-    public function showPaymentPage()
-    {
-        return view('pricing.payment');
-    }
-
     public function selectPackage()
     {
         // Cek jika user sudah memiliki pending payment

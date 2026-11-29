@@ -23,13 +23,6 @@ class SocialiteController extends Controller
             $socialUser = Socialite::driver('google')
                 ->stateless()
                 ->user();
-                
-            \Log::info('Google User Data:', [
-                'id' => $socialUser->getId(),
-                'email' => $socialUser->getEmail(),
-                'name' => $socialUser->getName()
-            ]);
-            
         } catch (Exception $e) {
             \Log::error('Socialite Error: ' . $e->getMessage());
             return redirect()->route('login')
